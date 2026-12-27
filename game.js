@@ -35,39 +35,46 @@ const CHARACTERS = {
     attackRecoverTime: 0.68,
     attackCooldown: 0.55
   },
-  drdoom: {
-    id: 'drdoom',
-    name: 'Doctor Doom',
-    sub: 'Latverian Empire • Monarch & Supreme Sorcerer',
-    role: 'RULER // TECHNO-MAGIC CASTER',
-    code: 'OPERATOR: M-07',
-    file: 'DrDoom.glb',
-    avatarClass: 'avatar-doom',
-    avatarLetter: 'D',
+  laevatein: {
+    id: 'laevatein',
+    name: 'Laevatein',
+    sub: 'Rhodes Island / Endfield • Surtr Flame-Weaver',
+    role: 'STRIKER // HEAT & ARTS DPS',
+    code: 'OPERATOR: EF-16',
+    file: 'models/laevatein/laevatein.glb',
+    avatarClass: 'avatar-laevatein',
+    avatarLetter: 'L',
     specs: {
-      'POWER': 'RANK EX',
-      'DEFENSE': 'RANK S+',
-      'MAGIC': 'ARCANE'
+      'HEAT': 'RANK EX',
+      'DPS': 'RANK S+',
+      'WEAPON': 'SCATHE'
     },
-    scale: 2.45,
-    modelRotationY: -Math.PI / 2,
+    scale: 0.85,
+    modelRotationY: 0.0,
     yOffset: 0.0,
-    cameraHeight: 1.15,
-    cameraDist: 3.6,
-    canFly: true,
+    cameraHeight: 1.10,
+    cameraDist: 3.5,
+    canFly: false,
     anims: {
-      idle: 'idle',
-      run: 'walk',
-      jump: 'jump_start',
-      attack: 'attack_light1',
-      fly_idle: 'fly_idle',
-      fly_slow: 'fly_slow',
-      fly_fast: 'fly_fast'
+      idle: 'A_actor_laevat_battle_loop',
+      intro_idle: 'A_actor_laevat_battle_loop',
+      walk: 'A_actor_lady_walk_loop',
+      run: 'A_actor_lady_run_loop',
+      sprint: 'A_actor_lady_sprint_loop',
+      jump: 'A_actor_lady_idle_jump_start_l',
+      attack: 'A_actor_laevat_battle_attack_01',
+      attack_1: 'A_actor_laevat_battle_attack_01',
+      attack_2: 'A_actor_laevat_battle_attack_02',
+      attack_3: 'A_actor_laevat_battle_attack_03',
+      attack_4: 'A_actor_laevat_battle_attack_04',
+      attack_5: 'A_actor_laevat_battle_attack_05',
+      skill: 'A_actor_laevat_battle_normal_skill01',
+      ult: 'A_actor_laevat_battle_skill_ult'
     },
-    attackDuration: 0.87,
-    attackCancelTime: 0.40,
-    attackRecoverTime: 0.72,
-    attackCooldown: 0.60
+    attackDuration: 0.85,
+    attackCancelTime: 0.42,
+    attackRecoverTime: 0.78,
+    attackCooldown: 0.45
   }
 };
 
@@ -144,6 +151,20 @@ const keys = {
   control: false
 };
 
+// Mobile / Touch Detection & Virtual Input State
+const isMobileDevice =
+  window.matchMedia('(pointer: coarse)').matches ||
+  'ontouchstart' in window ||
+  navigator.maxTouchPoints > 0;
+
+const mobileInput = {
+  enabled: isMobileDevice,
+  moveX: 0,      // -1 (left) to +1 (right)
+  moveY: 0,      // -1 (down/back) to +1 (up/forward)
+  sprint: false,
+  sprintAuto: false
+};
+
 /* ==========================================================================
    DOM ELEMENTS
    ========================================================================== */
@@ -156,21 +177,28 @@ const btnCharMenu = document.getElementById('btn-char-menu');
 const charModal = document.getElementById('char-modal');
 const btnCloseModal = document.getElementById('btn-close-modal');
 const operatorList = document.getElementById('operator-list');
+const mobileTopActions = document.getElementById('mobile-top-actions');
+const btnToggleTime = document.getElementById('btn-toggle-time');
+const timeIcon = document.getElementById('time-icon');
+const btnResetPos = document.getElementById('btn-reset-pos');
+const btnToggleTouch = document.getElementById('btn-toggle-touch');
+const mobileControlsEl = document.getElementById('mobile-controls');
+const btnTouchDescend = document.getElementById('btn-touch-descend');
 
 /* ==========================================================================
    THREE.JS SETUP
    ========================================================================== */
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: !isMobileDevice,
   powerPreference: 'high-performance'
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice ? 1.25 : 1.5));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const bgDay = new THREE.Color(0xf1f5f9);
@@ -191,8 +219,9 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xfff8ee, 1.8);
 sunLight.position.set(25, 45, 20);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
+const shadowMapRes = isMobileDevice ? 1024 : 1536;
+sunLight.shadow.mapSize.width = shadowMapRes;
+sunLight.shadow.mapSize.height = shadowMapRes;
 sunLight.shadow.camera.near = 0.5;
 sunLight.shadow.camera.far = 100;
 const d = 35;
@@ -505,9 +534,51 @@ function playDeploySound() {
   } catch (e) {}
 }
 
+function playLaevateinSlashSound() {
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const t = audioCtx.currentTime;
+  try {
+    // 1. Metallic blade slice resonance
+    const osc1 = audioCtx.createOscillator();
+    const gain1 = audioCtx.createGain();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(520, t);
+    osc1.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+    gain1.gain.setValueAtTime(0.24, t);
+    gain1.gain.exponentialRampToValueAtTime(0.001, t + 0.20);
+    osc1.connect(gain1);
+    gain1.connect(audioCtx.destination);
+    osc1.start(t);
+    osc1.stop(t + 0.20);
+
+    // 2. Molten fire whoosh burst (Forgeborn Scathe)
+    const bufferSize = Math.floor(audioCtx.sampleRate * 0.24);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.065));
+    }
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1100, t);
+    filter.frequency.exponentialRampToValueAtTime(380, t + 0.22);
+    filter.Q.setValueAtTime(1.6, t);
+    const nGain = audioCtx.createGain();
+    nGain.gain.setValueAtTime(0.38, t);
+    nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    noise.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(audioCtx.destination);
+    noise.start(t);
+  } catch (e) {}
+}
+
 function playAttackSound() {
-  if (state.currentCharId === 'drdoom') {
-    playDoomBlastSound();
+  if (state.currentCharId === 'laevatein') {
+    playLaevateinSlashSound();
   } else {
     if (!audioCtx) return;
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -574,11 +645,15 @@ function playFlightDeactivateSound() {
 /* ==========================================================================
    PROCEDURAL CHECKERED DEV GRID TEXTURE
    ========================================================================== */
-function createDevGridTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
+let devGridBaseCanvas = null;
+const devGridTextureCache = new Map();
+
+function getDevGridBaseCanvas() {
+  if (devGridBaseCanvas) return devGridBaseCanvas;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
 
   // Fill base checkered pattern (soft light squares)
   const tileSize = 256;
@@ -616,10 +691,21 @@ function createDevGridTexture() {
   ctx.arc(12, 12, 4, 0, Math.PI * 2);
   ctx.fill();
 
-  const texture = new THREE.CanvasTexture(canvas);
+  devGridBaseCanvas = c;
+  return c;
+}
+
+function createDevGridTexture(repeatX = 1, repeatY = 1) {
+  const key = `${repeatX}x${repeatY}`;
+  if (devGridTextureCache.has(key)) {
+    return devGridTextureCache.get(key);
+  }
+  const texture = new THREE.CanvasTexture(getDevGridBaseCanvas());
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.anisotropy = 8;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = isMobileDevice ? 2 : 4;
+  devGridTextureCache.set(key, texture);
   return texture;
 }
 
@@ -631,8 +717,7 @@ let devWorldGroup = null;
 function buildDevWorld() {
   devWorldGroup = new THREE.Group();
 
-  const gridTex = createDevGridTexture();
-  gridTex.repeat.set(60, 60);
+  const gridTex = createDevGridTexture(60, 60);
 
   // 1. Main Flat Ground
   const floorGeo = new THREE.PlaneGeometry(160, 160);
@@ -666,9 +751,10 @@ function buildDevWorld() {
   function addDevPlatform(x, y, z, width, height, depth, color = 0xffffff, accentColor = 0x0284c7) {
     const geo = new THREE.BoxGeometry(width, height, depth);
     
-    // Texture for top/sides
-    const blockTex = createDevGridTexture();
-    blockTex.repeat.set(Math.max(1, Math.round(width)), Math.max(1, Math.round(depth)));
+    // Texture for top/sides (cached by repeat size)
+    const repX = Math.max(1, Math.round(width));
+    const repY = Math.max(1, Math.round(depth));
+    const blockTex = createDevGridTexture(repX, repY);
 
     const mat = new THREE.MeshStandardMaterial({
       color: color,
@@ -689,15 +775,20 @@ function buildDevWorld() {
     const wireframe = new THREE.LineSegments(edges, lineMat);
     mesh.add(wireframe);
 
-    // Register collider
+    // Register collider (with cached padded Box3 for camera occlusion)
+    const minX = x - width / 2;
+    const maxX = x + width / 2;
+    const minY = y;
+    const maxY = y + height;
+    const minZ = z - depth / 2;
+    const maxZ = z + depth / 2;
     state.colliders.push({
-      minX: x - width / 2,
-      maxX: x + width / 2,
-      minY: y,
-      maxY: y + height,
-      minZ: z - depth / 2,
-      maxZ: z + depth / 2,
-      isFloor: false
+      minX, maxX, minY, maxY, minZ, maxZ,
+      isFloor: false,
+      box3: new THREE.Box3(
+        new THREE.Vector3(minX - 0.2, minY - 0.2, minZ - 0.2),
+        new THREE.Vector3(maxX + 0.2, maxY + 0.2, maxZ + 0.2)
+      )
     });
 
     return mesh;
@@ -731,16 +822,16 @@ function buildDevWorld() {
   addDevPlatform(-14, 2.6, 17, 4, 0.5, 4, 0xf8fafc, 0x38bdf8);
 
   // E. Floating Collectible Energy Crystals (Anime / Blue Archive Pyroxene style)
+  const crystalGeo = new THREE.OctahedronGeometry(0.35, 0);
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.8
+  });
   function addEnergyCrystal(x, y, z) {
-    const geo = new THREE.OctahedronGeometry(0.35, 0);
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.6,
-      roughness: 0.2,
-      metalness: 0.8
-    });
-    const crystal = new THREE.Mesh(geo, mat);
+    const crystal = new THREE.Mesh(crystalGeo, crystalMat);
     crystal.position.set(x, y, z);
     crystal.castShadow = true;
     devWorldGroup.add(crystal);
@@ -800,11 +891,15 @@ function createFlightThrusters() {
 }
 
 function updateFlightHud() {
-  if (!flightHud) return;
-  if (state.isFlying) {
-    flightHud.classList.remove('hidden');
-  } else {
-    flightHud.classList.add('hidden');
+  if (flightHud) {
+    if (state.isFlying) {
+      flightHud.classList.remove('hidden');
+    } else {
+      flightHud.classList.add('hidden');
+    }
+  }
+  if (btnTouchDescend) {
+    btnTouchDescend.classList.toggle('hidden', !state.isFlying);
   }
 }
 
@@ -905,8 +1000,13 @@ function loadCharacter(charId = 'shiroko') {
           if (child.material) {
             const mats = Array.isArray(child.material) ? child.material : [child.material];
             mats.forEach(mat => {
-              mat.roughness = char.id === 'drdoom' ? 0.45 : 0.65;
-              mat.metalness = char.id === 'drdoom' ? 0.35 : 0.1;
+              mat.userData.origTransparent = mat.transparent;
+              mat.userData.origOpacity = mat.opacity;
+              if (mat.transparent) {
+                mat.depthWrite = false;
+              }
+              mat.roughness = char.id === 'laevatein' ? 0.72 : 0.65;
+              mat.metalness = char.id === 'laevatein' ? 0.08 : 0.1;
             });
           }
         }
@@ -939,10 +1039,12 @@ function loadCharacter(charId = 'shiroko') {
           state.actions['jump'].setLoop(THREE.LoopOnce, 1);
           state.actions['jump'].clampWhenFinished = true;
         }
-        if (state.actions['attack']) {
-          state.actions['attack'].setLoop(THREE.LoopOnce, 1);
-          state.actions['attack'].clampWhenFinished = true;
-        }
+        ['attack', 'attack_1', 'attack_2', 'attack_3', 'attack_4', 'attack_5', 'skill', 'ult'].forEach(k => {
+          if (state.actions[k]) {
+            state.actions[k].setLoop(THREE.LoopOnce, 1);
+            state.actions[k].clampWhenFinished = true;
+          }
+        });
         // Flight animations loop continuously
         ['fly_idle', 'fly_slow', 'fly_fast'].forEach(k => {
           if (state.actions[k]) {
@@ -1068,7 +1170,7 @@ window.addEventListener('keydown', (e) => {
     } else if (e.key === '1') {
       selectIntroOperator('shiroko');
     } else if (e.key === '2') {
-      selectIntroOperator('drdoom');
+      selectIntroOperator('laevatein');
     }
     return;
   }
@@ -1138,6 +1240,7 @@ canvas.addEventListener('click', (e) => {
     handleIntroClick(e);
     return;
   }
+  if (isMobileDevice) return;
   if (!state.isPointerLocked) {
     canvas.requestPointerLock();
   } else if (!state.isAttacking) {
@@ -1211,6 +1314,9 @@ function triggerJump() {
 }
 
 // Attack Action (Combo strike / burst fire)
+let comboStep = 0;
+let lastAttackTime = 0;
+
 function triggerAttack() {
   const char = CHARACTERS[state.currentCharId] || CHARACTERS.shiroko;
   if (state.actions['attack'] && !state.isAttacking && state.isGrounded && state.attackCooldown <= 0) {
@@ -1224,11 +1330,30 @@ function triggerAttack() {
       state.character.rotation.y = state.targetRotation;
     }
 
-    // Kurangi geseran horizontal saat menembak
+    // Kurangi geseran horizontal saat menyerang
     state.vel.x *= 0.15;
     state.vel.z *= 0.15;
 
-    switchAnimation('attack', 0.1);
+    const now = performance.now() / 1000;
+    let animKey = 'attack';
+    if (state.currentCharId === 'laevatein') {
+      if (now - lastAttackTime > 1.5) {
+        comboStep = 0;
+      }
+      comboStep = (comboStep % 5) + 1;
+      const candidate = `attack_${comboStep}`;
+      if (state.actions[candidate]) {
+        animKey = candidate;
+      }
+      lastAttackTime = now;
+    }
+
+    // Force restart if same attack clip
+    if (state.currentAnimName === animKey && state.actions[animKey]) {
+      state.actions[animKey].reset().play();
+    } else {
+      switchAnimation(animKey, 0.1);
+    }
     playAttackSound();
   }
 }
@@ -1301,17 +1426,32 @@ function renderOperatorRoster() {
   });
 }
 
+function syncMobileControlsVisibility() {
+  const showGameplayHud = !state.introActive && (!charModal || charModal.classList.contains('hidden'));
+  if (mobileTopActions) {
+    mobileTopActions.classList.toggle('hidden', state.introActive);
+  }
+  if (btnToggleTouch) {
+    btnToggleTouch.classList.toggle('active', mobileInput.enabled);
+  }
+  if (mobileControlsEl) {
+    mobileControlsEl.classList.toggle('hidden', !(showGameplayHud && mobileInput.enabled));
+  }
+}
+
 function openCharModal() {
   if (document.pointerLockElement) {
     document.exitPointerLock();
   }
   renderOperatorRoster();
   if (charModal) charModal.classList.remove('hidden');
+  syncMobileControlsVisibility();
   playDeploySound();
 }
 
 function closeCharModal() {
   if (charModal) charModal.classList.add('hidden');
+  syncMobileControlsVisibility();
 }
 
 function toggleCharModal() {
@@ -1347,6 +1487,15 @@ function switchCharacter(charId) {
     state.character = nextCharData.rootGroup;
     state.character.position.copy(state.pos);
     state.character.rotation.y = state.targetRotation;
+    state.character.traverse((child) => {
+      if (child.isMesh && child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => {
+          m.transparent = m.userData.origTransparent ?? false;
+          m.opacity = m.userData.origOpacity ?? 1.0;
+        });
+      }
+    });
     scene.add(state.character);
 
     state.mixer = nextCharData.mixer;
@@ -1400,12 +1549,14 @@ function toggleDayNight() {
     sunLight.color.set(0xfb923c);
     sunLight.intensity = 1.4;
     hemiLight.color.set(0xfef08a);
+    if (timeIcon) timeIcon.textContent = '🌅';
   } else {
     scene.background.set(bgDay);
     scene.fog.color.set(bgDay);
     sunLight.color.set(0xfff8ee);
     sunLight.intensity = 1.8;
     hemiLight.color.set(0xffffff);
+    if (timeIcon) timeIcon.textContent = '☀️';
   }
 }
 
@@ -1414,6 +1565,10 @@ function toggleDayNight() {
    ========================================================================== */
 const cameraTarget = new THREE.Vector3();
 const desiredCameraPos = new THREE.Vector3();
+const _camTargetPos = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _camRay = new THREE.Ray();
+const _camHit = new THREE.Vector3();
 
 function updateCamera(dt) {
   if (!state.character) return;
@@ -1422,7 +1577,7 @@ function updateCamera(dt) {
 
   // Camera focuses on character's chest/head height
   const focusHeight = char.cameraHeight || 0.85;
-  const targetPos = state.pos.clone().add(new THREE.Vector3(0, focusHeight, 0));
+  _camTargetPos.set(state.pos.x, state.pos.y + focusHeight, state.pos.z);
 
   // Compute orbital spherical position
   const cosPitch = Math.cos(state.pitch);
@@ -1436,19 +1591,15 @@ function updateCamera(dt) {
 
   // Camera occlusion / collision avoidance against platform boxes
   let actualDist = state.distance;
-  const camDir = new THREE.Vector3(offsetX, offsetY, offsetZ).normalize();
-  const ray = new THREE.Ray(targetPos, camDir);
+  _camDir.set(offsetX, offsetY, offsetZ).normalize();
+  _camRay.set(_camTargetPos, _camDir);
 
-  for (const col of state.colliders) {
-    if (col.isFloor) continue;
-    const box = new THREE.Box3(
-      new THREE.Vector3(col.minX, col.minY, col.minZ),
-      new THREE.Vector3(col.maxX, col.maxY, col.maxZ)
-    );
-    box.expandByScalar(0.2); // camera collision padding
-    const hit = ray.intersectBox(box, new THREE.Vector3());
+  for (let i = 0; i < state.colliders.length; i++) {
+    const col = state.colliders[i];
+    if (col.isFloor || !col.box3) continue;
+    const hit = _camRay.intersectBox(col.box3, _camHit);
     if (hit) {
-      const d = targetPos.distanceTo(hit);
+      const d = _camTargetPos.distanceTo(hit);
       if (d < actualDist && d > 0.4) {
         actualDist = d;
       }
@@ -1456,9 +1607,9 @@ function updateCamera(dt) {
   }
 
   desiredCameraPos.set(
-    targetPos.x + camDir.x * actualDist,
-    targetPos.y + camDir.y * actualDist,
-    targetPos.z + camDir.z * actualDist
+    _camTargetPos.x + _camDir.x * actualDist,
+    _camTargetPos.y + _camDir.y * actualDist,
+    _camTargetPos.z + _camDir.z * actualDist
   );
 
   // Prevent camera from dipping beneath the ground floor
@@ -1468,7 +1619,7 @@ function updateCamera(dt) {
 
   // Smooth camera following (Damping)
   camera.position.lerp(desiredCameraPos, Math.min(1.0, 14 * dt));
-  cameraTarget.lerp(targetPos, Math.min(1.0, 16 * dt));
+  cameraTarget.lerp(_camTargetPos, Math.min(1.0, 16 * dt));
   camera.lookAt(cameraTarget);
 }
 
@@ -1528,6 +1679,10 @@ function resolveCollisions(pos, vel, dt) {
    ========================================================================== */
 let stepTimer = 0;
 
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _moveDir = new THREE.Vector3();
+
 function updateCharacter(dt) {
   if (!state.character || !state.isLoaded) return;
 
@@ -1538,23 +1693,29 @@ function updateCharacter(dt) {
     state.jumpCooldown -= dt;
   }
 
+  // Compute Camera-Relative Horizontal Axes
+  _camForward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw)).normalize();
+  _camRight.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw)).normalize();
+
+  _moveDir.set(0, 0, 0);
+  if (keys.w) _moveDir.add(_camForward);
+  if (keys.s) _moveDir.sub(_camForward);
+  if (keys.d) _moveDir.add(_camRight);
+  if (keys.a) _moveDir.sub(_camRight);
+  if (mobileInput.moveY !== 0) _moveDir.addScaledVector(_camForward, mobileInput.moveY);
+  if (mobileInput.moveX !== 0) _moveDir.addScaledVector(_camRight, mobileInput.moveX);
+
+  const hasInput = _moveDir.lengthSq() > 0.001;
+  const wantSprint = keys.shift || mobileInput.sprint || mobileInput.sprintAuto;
+
   // -----------------------------------------------------------
   // FLIGHT CONTROLLER (Doctor Doom Special Skill)
   // -----------------------------------------------------------
   if (state.isFlying) {
-    const camForward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw)).normalize();
-    const camRight = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw)).normalize();
-
-    const moveDir = new THREE.Vector3();
-    if (keys.w) moveDir.add(camForward);
-    if (keys.s) moveDir.sub(camForward);
-    if (keys.d) moveDir.add(camRight);
-    if (keys.a) moveDir.sub(camRight);
-
-    const hasInput = moveDir.lengthSq() > 0.001;
+    const moveDir = _moveDir;
 
     // Flight Speed & Boost
-    const isBoost = keys.shift && state.stamina > 5;
+    const isBoost = wantSprint && state.stamina > 5;
     const flySpeed = isBoost ? 11.5 : 6.2;
     const accel = 18;
     const friction = 8;
@@ -1649,21 +1810,11 @@ function updateCharacter(dt) {
     return;
   }
 
-  // 1. Calculate Camera-Relative Movement Vector
-  // Forward is away from camera horizontally
-  const camForward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw)).normalize();
-  const camRight = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw)).normalize();
-
-  const moveDir = new THREE.Vector3();
-  if (keys.w) moveDir.add(camForward);
-  if (keys.s) moveDir.sub(camForward);
-  if (keys.d) moveDir.add(camRight);
-  if (keys.a) moveDir.sub(camRight);
-
-  const hasInput = moveDir.lengthSq() > 0.001;
+  // 1. Camera-Relative Movement Vector (already computed above)
+  const moveDir = _moveDir;
 
   // 2. Sprint & Stamina Logic
-  if (hasInput && keys.shift && state.stamina > 5) {
+  if (hasInput && wantSprint && state.stamina > 5) {
     state.isSprinting = true;
     state.stamina = Math.max(0, state.stamina - 24 * dt);
   } else {
@@ -1756,11 +1907,12 @@ function updateCharacter(dt) {
         switchAnimation('jump', 0.15);
       }
     } else if (horizSpeed > 0.25) {
-      if (state.currentAnimName !== 'run') {
-        switchAnimation('run', 0.2);
+      const moveAnim = (state.isSprinting && state.actions['sprint']) ? 'sprint' : 'run';
+      if (state.currentAnimName !== moveAnim) {
+        switchAnimation(moveAnim, 0.2);
       }
-      // Speed up animation playback when sprinting
-      if (state.actions['run']) {
+      // Speed up animation playback when sprinting if no dedicated sprint clip
+      if (moveAnim === 'run' && state.actions['run']) {
         state.actions['run'].timeScale = state.isSprinting ? 1.4 : 1.0;
       }
     } else {
@@ -1793,7 +1945,7 @@ function updateCrystals(time) {
    ========================================================================== */
 const loadedCharacters = {
   shiroko: null,
-  drdoom: null
+  laevatein: null
 };
 
 let elevatorGroup = null;
@@ -1884,7 +2036,7 @@ function createWhoAreYouMesh() {
 
   // Left operator targeting bracket (Shiroko)
   drawBrackets(canvas.width * 0.28, 580, 380, 680, 32);
-  // Right operator targeting bracket (Doctor Doom)
+  // Right operator targeting bracket (Laevatein)
   drawBrackets(canvas.width * 0.72, 580, 380, 680, 32);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -2094,7 +2246,7 @@ function createElevatorGroup() {
   // 6. Overhead Lighting (Studio High-CRI Cool-White Top Downlight)
   const cabinLight = new THREE.PointLight(0xf8fafc, 3.4, 14, 1.0);
   cabinLight.position.set(0, 3.2, 0.3);
-  cabinLight.castShadow = true;
+  cabinLight.castShadow = !isMobileDevice;
   cabinLight.shadow.bias = -0.001;
   liftGroup.add(cabinLight);
 
@@ -2229,7 +2381,7 @@ function createElevatorGroup() {
 function createElevatorAscentEffects() {
   const group = new THREE.Group();
 
-  const particleCount = 350;
+  const particleCount = isMobileDevice ? 110 : 220;
   const positions = new Float32Array(particleCount * 3);
   const speeds = new Float32Array(particleCount);
 
@@ -2297,8 +2449,13 @@ function loadModelPromise(charId) {
             if (child.material) {
               const mats = Array.isArray(child.material) ? child.material : [child.material];
               mats.forEach(mat => {
-                mat.roughness = char.id === 'drdoom' ? 0.45 : 0.65;
-                mat.metalness = char.id === 'drdoom' ? 0.35 : 0.1;
+                mat.userData.origTransparent = mat.transparent;
+                mat.userData.origOpacity = mat.opacity;
+                if (mat.transparent) {
+                  mat.depthWrite = false;
+                }
+                mat.roughness = char.id === 'laevatein' ? 0.72 : 0.65;
+                mat.metalness = char.id === 'laevatein' ? 0.08 : 0.1;
               });
             }
           }
@@ -2328,16 +2485,19 @@ function loadModelPromise(charId) {
             actions['jump'].setLoop(THREE.LoopOnce, 1);
             actions['jump'].clampWhenFinished = true;
           }
-          if (actions['attack']) {
-            actions['attack'].setLoop(THREE.LoopOnce, 1);
-            actions['attack'].clampWhenFinished = true;
-          }
+          ['attack', 'attack_1', 'attack_2', 'attack_3', 'attack_4', 'attack_5', 'skill', 'ult'].forEach(k => {
+            if (actions[k]) {
+              actions[k].setLoop(THREE.LoopOnce, 1);
+              actions[k].clampWhenFinished = true;
+            }
+          });
           ['fly_idle', 'fly_slow', 'fly_fast'].forEach(k => {
             if (actions[k]) actions[k].setLoop(THREE.LoopRepeat);
           });
 
-          if (actions['idle']) {
-            actions['idle'].play();
+          const startIdle = actions['intro_idle'] || actions['idle'];
+          if (startIdle) {
+            startIdle.play();
           }
         }
 
@@ -2379,14 +2539,14 @@ function handleIntroMouseMove(e) {
 
   const candidates = [];
   if (loadedCharacters.shiroko) candidates.push(loadedCharacters.shiroko.rootGroup);
-  if (loadedCharacters.drdoom) candidates.push(loadedCharacters.drdoom.rootGroup);
+  if (loadedCharacters.laevatein) candidates.push(loadedCharacters.laevatein.rootGroup);
 
   const intersects = raycaster.intersectObjects(candidates, true);
 
   if (intersects.length > 0) {
     let topHit = intersects[0].object;
     while (topHit.parent && topHit.parent !== scene) {
-      if (topHit === loadedCharacters.shiroko?.rootGroup || topHit === loadedCharacters.drdoom?.rootGroup) break;
+      if (topHit === loadedCharacters.shiroko?.rootGroup || topHit === loadedCharacters.laevatein?.rootGroup) break;
       topHit = topHit.parent;
     }
 
@@ -2394,9 +2554,9 @@ function handleIntroMouseMove(e) {
       canvas.style.cursor = 'pointer';
       highlightPedestal('shiroko');
       return;
-    } else if (topHit === loadedCharacters.drdoom?.rootGroup) {
+    } else if (topHit === loadedCharacters.laevatein?.rootGroup) {
       canvas.style.cursor = 'pointer';
-      highlightPedestal('drdoom');
+      highlightPedestal('laevatein');
       return;
     }
   }
@@ -2419,14 +2579,14 @@ function handleIntroClick(e) {
 
   const candidates = [];
   if (loadedCharacters.shiroko) candidates.push(loadedCharacters.shiroko.rootGroup);
-  if (loadedCharacters.drdoom) candidates.push(loadedCharacters.drdoom.rootGroup);
+  if (loadedCharacters.laevatein) candidates.push(loadedCharacters.laevatein.rootGroup);
 
   const intersects = raycaster.intersectObjects(candidates, true);
 
   if (intersects.length > 0) {
     let topHit = intersects[0].object;
     while (topHit.parent && topHit.parent !== scene) {
-      if (topHit === loadedCharacters.shiroko?.rootGroup || topHit === loadedCharacters.drdoom?.rootGroup) break;
+      if (topHit === loadedCharacters.shiroko?.rootGroup || topHit === loadedCharacters.laevatein?.rootGroup) break;
       topHit = topHit.parent;
     }
 
@@ -2439,13 +2599,13 @@ function handleIntroClick(e) {
         selectIntroOperator('shiroko');
       }
       return;
-    } else if (topHit === loadedCharacters.drdoom?.rootGroup) {
-      if (state.introState === 'drdoom') {
+    } else if (topHit === loadedCharacters.laevatein?.rootGroup) {
+      if (state.introState === 'laevatein') {
         // Klik kedua pada Doctor Doom -> Konfirmasi (YA) & deploy!
-        deployOperator('drdoom');
+        deployOperator('laevatein');
       } else {
         // Klik pertama -> Zoom in ke Doctor Doom & tampilkan bilah konfirmasi
-        selectIntroOperator('drdoom');
+        selectIntroOperator('laevatein');
       }
       return;
     }
@@ -2514,7 +2674,7 @@ function finalizeGameplayTransition() {
   const charId = state.currentCharId || 'shiroko';
   const char = CHARACTERS[charId];
   const selectedCharData = loadedCharacters[charId];
-  const unselectedCharId = charId === 'shiroko' ? 'drdoom' : 'shiroko';
+  const unselectedCharId = charId === 'shiroko' ? 'laevatein' : 'shiroko';
   const unselectedCharData = loadedCharacters[unselectedCharId];
 
   // Remove unselected character if still present in scene
@@ -2553,7 +2713,10 @@ function finalizeGameplayTransition() {
     state.character.traverse((child) => {
       if (child.isMesh && child.material) {
         const mats = Array.isArray(child.material) ? child.material : [child.material];
-        mats.forEach(m => { m.opacity = 1.0; });
+        mats.forEach(m => {
+          m.transparent = m.userData.origTransparent ?? false;
+          m.opacity = m.userData.origOpacity ?? 1.0;
+        });
       }
     });
 
@@ -2622,6 +2785,7 @@ function finalizeGameplayTransition() {
   // Unlock gameplay!
   state.introActive = false;
   state.introState = 'gameplay';
+  syncMobileControlsVisibility();
 }
 
 function skipIntroToGameplay() {
@@ -2635,8 +2799,8 @@ function updateIntro(dt, elapsed) {
   if (loadedCharacters.shiroko?.mixer) {
     loadedCharacters.shiroko.mixer.update(dt);
   }
-  if (loadedCharacters.drdoom?.mixer) {
-    loadedCharacters.drdoom.mixer.update(dt);
+  if (loadedCharacters.laevatein?.mixer) {
+    loadedCharacters.laevatein.mixer.update(dt);
   }
 
   // --------------------------------------------------------------------------
@@ -2645,7 +2809,7 @@ function updateIntro(dt, elapsed) {
   if (state.introState === 'deploying') {
     const elapsedDeploy = (performance.now() / 1000) - state.deployStartTime;
     const selectedCharId = state.currentCharId || 'shiroko';
-    const unselectedCharId = selectedCharId === 'shiroko' ? 'drdoom' : 'shiroko';
+    const unselectedCharId = selectedCharId === 'shiroko' ? 'laevatein' : 'shiroko';
     const selectedCharData = loadedCharacters[selectedCharId];
     const unselectedCharData = loadedCharacters[unselectedCharId];
     const char = CHARACTERS[selectedCharId];
@@ -2797,8 +2961,8 @@ function updateIntro(dt, elapsed) {
       if (!state.walkAnimStarted) {
         state.walkAnimStarted = true;
         if (selectedCharData) {
-          const runAct = selectedCharData.actions['run'];
-          const idleAct = selectedCharData.actions['idle'];
+          const runAct = selectedCharData.actions['walk'] || selectedCharData.actions['run'];
+          const idleAct = selectedCharData.actions['intro_idle'] || selectedCharData.actions['idle'];
           if (runAct) {
             runAct.enabled = true;
             runAct.setEffectiveTimeScale(selectedCharId === 'shiroko' ? 0.95 : 1.0);
@@ -2814,7 +2978,7 @@ function updateIntro(dt, elapsed) {
       // Walk progress along Z
       const walkT = Math.min(1.0, (elapsedDeploy - 3.2) / 1.95);
       const easeWalk = walkT < 0.5 ? 2 * walkT * walkT : -1 + (4 - 2 * walkT) * walkT;
-      const startX = selectedCharId === 'shiroko' ? -0.60 : 0.52;
+      const startX = selectedCharId === 'shiroko' ? -0.60 : 0.68;
       const curX = startX * (1 - Math.min(1.0, walkT * 1.5));
       const curZ = 3.2 * easeWalk;
 
@@ -2858,7 +3022,7 @@ function updateIntro(dt, elapsed) {
       if (elapsedDeploy >= 5.0 && !state.idleCrossfaded) {
         state.idleCrossfaded = true;
         if (selectedCharData) {
-          const runAct = selectedCharData.actions['run'];
+          const runAct = selectedCharData.actions['walk'] || selectedCharData.actions['run'];
           const idleAct = selectedCharData.actions['idle'];
           if (idleAct) {
             idleAct.enabled = true;
@@ -2920,8 +3084,8 @@ function updateIntro(dt, elapsed) {
     if (loadedCharacters['shiroko']?.rootGroup) {
       loadedCharacters['shiroko'].rootGroup.position.y = (elevatorGroup ? elevatorGroup.position.y : 0) + 0.02;
     }
-    if (loadedCharacters['drdoom']?.rootGroup) {
-      loadedCharacters['drdoom'].rootGroup.position.y = (elevatorGroup ? elevatorGroup.position.y : 0) + 0.02;
+    if (loadedCharacters['laevatein']?.rootGroup) {
+      loadedCharacters['laevatein'].rootGroup.position.y = (elevatorGroup ? elevatorGroup.position.y : 0) + 0.02;
     }
   }
 
@@ -2937,9 +3101,9 @@ function updateIntro(dt, elapsed) {
   if (state.introState === 'shiroko') {
     baseCamPos.set(-1.30, 1.05, 1.35);
     baseCamLook.set(-0.60, 0.90, 0);
-  } else if (state.introState === 'drdoom') {
-    baseCamPos.set(1.35, 1.40, 1.45);
-    baseCamLook.set(0.52, 1.30, 0);
+  } else if (state.introState === 'laevatein') {
+    baseCamPos.set(1.12, 1.25, 1.45);
+    baseCamLook.set(0.62, 1.15, 0);
   } else {
     baseCamPos.set(0, 1.30, 3.45);
     baseCamLook.set(0, 1.15, 0);
@@ -2963,7 +3127,7 @@ async function initIntroCharacters() {
   if (loadingScreen) {
     loadingScreen.style.display = 'flex';
     loadingScreen.style.opacity = '1';
-    if (loadingTitle) loadingTitle.textContent = 'Memuat Lift & Operator (Shiroko & Dr Doom)...';
+    if (loadingTitle) loadingTitle.textContent = 'Memuat Lift & Operator (Shiroko & Laevatein)...';
     if (loadingProgress) loadingProgress.style.width = '10%';
   }
 
@@ -3002,9 +3166,9 @@ async function initIntroCharacters() {
 
   try {
     // Load both models concurrently
-    const [shirokoData, drDoomData] = await Promise.all([
+    const [shirokoData, laevateinData] = await Promise.all([
       loadModelPromise('shiroko'),
-      loadModelPromise('drdoom')
+      loadModelPromise('laevatein')
     ]);
 
     // Position Shiroko on Left (-0.60, 0.02, 0), standing side-by-side
@@ -3012,10 +3176,10 @@ async function initIntroCharacters() {
     shirokoData.rootGroup.rotation.y = 0;
     scene.add(shirokoData.rootGroup);
 
-    // Position Doctor Doom on Right (0.52, 0.02, 0), standing side-by-side
-    drDoomData.rootGroup.position.set(0.52, 0.02, 0);
-    drDoomData.rootGroup.rotation.y = 0;
-    scene.add(drDoomData.rootGroup);
+    // Position Laevatein on Right (0.52, 0.02, 0), standing side-by-side
+    laevateinData.rootGroup.position.set(0.68, 0.02, 0);
+    laevateinData.rootGroup.rotation.y = 0.32;
+    scene.add(laevateinData.rootGroup);
 
     state.isLoaded = true;
 
@@ -3080,9 +3244,297 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+/* ==========================================================================
+   MOBILE TOUCH CONTROLS (VIRTUAL JOYSTICK, ACTION BUTTONS & CAMERA ORBIT)
+   ========================================================================== */
+function initMobileControls() {
+  const joyZone = document.getElementById('joy-zone');
+  const joyStick = document.getElementById('joy-stick');
+  const btnAttack = document.getElementById('btn-touch-attack');
+  const btnJump = document.getElementById('btn-touch-jump');
+  const btnSprint = document.getElementById('btn-touch-sprint');
+
+  if (btnToggleTime) {
+    btnToggleTime.addEventListener('click', () => {
+      initAudio();
+      toggleDayNight();
+    });
+  }
+
+  if (btnResetPos) {
+    btnResetPos.addEventListener('click', () => {
+      initAudio();
+      resetCharacterPosition();
+    });
+  }
+
+  if (btnToggleTouch) {
+    btnToggleTouch.addEventListener('click', () => {
+      initAudio();
+      mobileInput.enabled = !mobileInput.enabled;
+      syncMobileControlsVisibility();
+    });
+  }
+
+  // Virtual Analog Joystick
+  if (joyZone && joyStick) {
+    let joyTouchId = null;
+    let joyMouseActive = false;
+    const maxRadius = 42;
+
+    const updateStick = (clientX, clientY) => {
+      const rect = joyZone.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > maxRadius) {
+        const scale = maxRadius / dist;
+        dx *= scale;
+        dy *= scale;
+      }
+
+      joyStick.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+
+      const normDist = Math.min(1, dist / maxRadius);
+      if (normDist < 0.12) {
+        mobileInput.moveX = 0;
+        mobileInput.moveY = 0;
+        mobileInput.sprintAuto = false;
+      } else {
+        mobileInput.moveX = dx / maxRadius;
+        mobileInput.moveY = -dy / maxRadius; // screen Y down = move backward (-1)
+        mobileInput.sprintAuto = normDist > 0.88;
+      }
+    };
+
+    const resetStick = () => {
+      joyTouchId = null;
+      joyMouseActive = false;
+      joyZone.classList.remove('active');
+      joyStick.style.transform = 'translate3d(0, 0, 0)';
+      mobileInput.moveX = 0;
+      mobileInput.moveY = 0;
+      mobileInput.sprintAuto = false;
+    };
+
+    joyZone.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      initAudio();
+      if (joyTouchId !== null) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      joyTouchId = t.identifier;
+      joyZone.classList.add('active');
+      updateStick(t.clientX, t.clientY);
+    }, { passive: false });
+
+    joyZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (joyTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joyTouchId) {
+          updateStick(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joyZone.addEventListener('touchend', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === joyTouchId) {
+          resetStick();
+          break;
+        }
+      }
+    });
+
+    joyZone.addEventListener('touchcancel', resetStick);
+
+    // Mouse fallback so desktop users can also test virtual joystick when toggled on
+    joyZone.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      initAudio();
+      joyMouseActive = true;
+      joyZone.classList.add('active');
+      updateStick(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (joyMouseActive) updateStick(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      if (joyMouseActive) resetStick();
+    });
+  }
+
+  // Action Buttons
+  const bindHoldButton = (el, onDown, onUp) => {
+    if (!el) return;
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      initAudio();
+      el.classList.add('pressed');
+      if (onDown) onDown();
+    }, { passive: false });
+
+    const release = (e) => {
+      if (e) e.stopPropagation();
+      el.classList.remove('pressed');
+      if (onUp) onUp();
+    };
+    el.addEventListener('touchend', release);
+    el.addEventListener('touchcancel', release);
+
+    el.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+      initAudio();
+      el.classList.add('pressed');
+      if (onDown) onDown();
+    });
+    el.addEventListener('mouseup', release);
+    el.addEventListener('mouseleave', release);
+  };
+
+  bindHoldButton(btnAttack, () => {
+    triggerAttack();
+  }, null);
+
+  bindHoldButton(btnJump, () => {
+    keys.space = true;
+    handleSpacePress();
+  }, () => {
+    keys.space = false;
+  });
+
+  bindHoldButton(btnTouchDescend, () => {
+    keys.x = true;
+  }, () => {
+    keys.x = false;
+  });
+
+  if (btnSprint) {
+    const toggleSprint = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      initAudio();
+      mobileInput.sprint = !mobileInput.sprint;
+      btnSprint.classList.toggle('active', mobileInput.sprint);
+    };
+    btnSprint.addEventListener('touchstart', toggleSprint, { passive: false });
+    btnSprint.addEventListener('click', toggleSprint);
+  }
+
+  // Multi-touch Camera Orbit & Pinch-to-Zoom on 3D Canvas
+  let cameraTouchId = null;
+  let lastTouchX = 0;
+  let lastTouchY = 0;
+  let pinchStartDist = 0;
+  let pinchStartCamDist = state.distance;
+  let introTapStart = null;
+
+  canvas.addEventListener('touchstart', (e) => {
+    initAudio();
+    if (state.introActive) {
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        introTapStart = { x: t.clientX, y: t.clientY };
+      }
+      return;
+    }
+
+    e.preventDefault();
+
+    if (e.touches.length === 2) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      pinchStartCamDist = state.distance;
+      cameraTouchId = null;
+      return;
+    }
+
+    if (cameraTouchId === null && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      cameraTouchId = t.identifier;
+      lastTouchX = t.clientX;
+      lastTouchY = t.clientY;
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (state.introActive) return;
+    e.preventDefault();
+
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+      const delta = (pinchStartDist - curDist) * 0.015;
+      state.distance = THREE.MathUtils.clamp(
+        pinchStartCamDist + delta,
+        state.minDistance,
+        state.maxDistance
+      );
+      return;
+    }
+
+    if (cameraTouchId !== null) {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === cameraTouchId) {
+          const dx = t.clientX - lastTouchX;
+          const dy = t.clientY - lastTouchY;
+          const touchSens = 0.0055;
+          state.yaw -= dx * touchSens;
+          state.pitch = THREE.MathUtils.clamp(state.pitch + dy * touchSens, -0.15, 1.25);
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+          break;
+        }
+      }
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', (e) => {
+    if (state.introActive && introTapStart && e.changedTouches.length > 0) {
+      const t = e.changedTouches[0];
+      const moved = Math.hypot(t.clientX - introTapStart.x, t.clientY - introTapStart.y);
+      if (moved < 14) {
+        e.preventDefault();
+        handleIntroClick({ clientX: t.clientX, clientY: t.clientY });
+      }
+      introTapStart = null;
+      return;
+    }
+
+    if (e.touches.length < 2) {
+      pinchStartDist = 0;
+    }
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === cameraTouchId) {
+        cameraTouchId = null;
+        break;
+      }
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchcancel', () => {
+    cameraTouchId = null;
+    pinchStartDist = 0;
+    introTapStart = null;
+  });
+
+  syncMobileControlsVisibility();
+}
+
 // Initialization: Build Dev World and Launch Intro Cutscene
 buildDevWorld();
 initIntroCharacters();
+initMobileControls();
 animate();
 
 // Debug / Inspection API

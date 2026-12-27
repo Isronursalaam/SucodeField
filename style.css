@@ -21,6 +21,8 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html, body {
@@ -42,6 +44,7 @@ html, body {
   height: 100%;
   display: block;
   cursor: grab;
+  touch-action: none;
 }
 
 #game-canvas:active {
@@ -371,10 +374,10 @@ body.pointer-locked #game-canvas {
   color: white;
 }
 
-.avatar-doom {
-  background: linear-gradient(135deg, #15803d, #22c55e);
+.avatar-laevatein, .avatar-doom {
+  background: linear-gradient(135deg, #991b1b, #ea580c);
   color: #fef08a;
-  border-color: #22c55e;
+  border-color: #f97316;
 }
 
 .operator-details {
@@ -755,6 +758,252 @@ body.pointer-locked #game-canvas {
   }
   .elevator-telemetry {
     display: none;
+  }
+  .btn-char-trigger {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+  }
+  .char-icon-circle {
+    width: 44px;
+    height: 44px;
+  }
+  .endfield-modal {
+    width: 96%;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .operator-roster {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   TOP-LEFT UTILITY BUTTONS & MOBILE TOUCH CONTROLS
+   ========================================================================== */
+.mobile-top-actions {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-top-actions.hidden,
+.mobile-controls.hidden,
+.mobile-action-btn.hidden {
+  display: none !important;
+}
+
+.btn-top-util {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+  touch-action: manipulation;
+}
+
+.btn-top-util:active {
+  transform: scale(0.92);
+}
+
+.btn-top-util.active {
+  border-color: var(--endfield-cyan);
+  background: rgba(6, 182, 212, 0.28);
+  box-shadow: 0 0 12px var(--endfield-cyan-glow);
+}
+
+.mobile-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  pointer-events: none;
+  touch-action: none;
+}
+
+/* Left Virtual Analog Joystick */
+.joy-zone {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 150px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joy-base {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.42);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3), inset 0 0 18px rgba(6, 182, 212, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.joy-zone.active .joy-base {
+  background: rgba(15, 23, 42, 0.58);
+  border-color: rgba(6, 182, 212, 0.7);
+}
+
+.joy-ring {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+
+.joy-stick {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #38bdf8, #0284c7);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.6);
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Right Action Buttons Cluster */
+.mobile-actions {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 175px;
+  height: 170px;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.mobile-action-btn {
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.62);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.mobile-action-btn .action-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.mobile-action-btn .action-label {
+  font-family: var(--font-mono);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  opacity: 0.9;
+}
+
+.mobile-action-btn:active,
+.mobile-action-btn.pressed {
+  transform: scale(0.9);
+}
+
+.btn-attack {
+  right: 4px;
+  bottom: 6px;
+  width: 74px;
+  height: 74px;
+  background: rgba(2, 132, 199, 0.72);
+  border-color: rgba(125, 211, 252, 0.85);
+}
+
+.btn-attack .action-icon {
+  font-size: 24px;
+}
+
+.btn-attack:active,
+.btn-attack.pressed {
+  background: rgba(245, 158, 11, 0.85);
+  border-color: #fde68a;
+}
+
+.btn-jump {
+  right: 10px;
+  bottom: 94px;
+  width: 58px;
+  height: 58px;
+}
+
+.btn-jump:active,
+.btn-jump.pressed {
+  background: rgba(6, 182, 212, 0.72);
+  border-color: #67e8f9;
+}
+
+.btn-sprint {
+  right: 90px;
+  bottom: 14px;
+  width: 54px;
+  height: 54px;
+}
+
+.btn-sprint.active {
+  background: rgba(245, 158, 11, 0.78);
+  border-color: #fde68a;
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.55);
+}
+
+.btn-descend {
+  right: 84px;
+  bottom: 84px;
+  width: 50px;
+  height: 50px;
+}
+
+@media (max-width: 480px) {
+  .joy-zone {
+    width: 134px;
+    height: 134px;
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .joy-base {
+    width: 106px;
+    height: 106px;
+  }
+  .joy-stick {
+    width: 42px;
+    height: 42px;
+  }
+  .mobile-actions {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: scale(0.92);
+    transform-origin: bottom right;
   }
 }
 

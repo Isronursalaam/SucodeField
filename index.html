@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Blue Archive: Shiroko 3D Game Prototype</title>
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -113,6 +113,48 @@
             SELECT CARD TO INSTANTLY DEPLOY
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Top-Left Quick Utility Actions (Day/Night, Reset, Touch Pad Toggle) -->
+    <div id="mobile-top-actions" class="mobile-top-actions hidden">
+      <button id="btn-toggle-time" class="btn-top-util" title="Ganti Siang / Senja (T)" aria-label="Ganti Siang atau Senja">
+        <span id="time-icon">☀️</span>
+      </button>
+      <button id="btn-reset-pos" class="btn-top-util" title="Reset Posisi (R)" aria-label="Reset Posisi">
+        <span>↺</span>
+      </button>
+      <button id="btn-toggle-touch" class="btn-top-util" title="Tampilkan / Sembunyikan Kontrol Sentuh" aria-label="Toggle Kontrol Sentuh">
+        <span>🎮</span>
+      </button>
+    </div>
+
+    <!-- Mobile Touch Controls (Virtual Joystick & Action Buttons) -->
+    <div id="mobile-controls" class="mobile-controls hidden">
+      <div id="joy-zone" class="joy-zone">
+        <div id="joy-base" class="joy-base">
+          <div class="joy-ring"></div>
+          <div id="joy-stick" class="joy-stick"></div>
+        </div>
+      </div>
+
+      <div class="mobile-actions">
+        <button id="btn-touch-descend" class="mobile-action-btn btn-descend hidden" type="button" aria-label="Turun">
+          <span class="action-icon">▼</span>
+          <span class="action-label">TURUN</span>
+        </button>
+        <button id="btn-touch-sprint" class="mobile-action-btn btn-sprint" type="button" aria-label="Lari Cepat">
+          <span class="action-icon">⚡</span>
+          <span class="action-label">SPRINT</span>
+        </button>
+        <button id="btn-touch-jump" class="mobile-action-btn btn-jump" type="button" aria-label="Lompat">
+          <span class="action-icon">▲</span>
+          <span class="action-label">LOMPAT</span>
+        </button>
+        <button id="btn-touch-attack" class="mobile-action-btn btn-attack" type="button" aria-label="Serang">
+          <span class="action-icon">⚔</span>
+          <span class="action-label">SERANG</span>
+        </button>
       </div>
     </div>
 
